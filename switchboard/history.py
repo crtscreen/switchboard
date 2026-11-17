@@ -21,4 +21,4 @@ def install(chat):
             raise ValueError("Choose a history count from 1 to 100.")
         show(chat, peer, count)
 
-    chat.commands["history"] = (history, "/history [count] - read 1-100 recent room messages")
+    chat.commands["history"] = (history, "/history [1-100] - read 1-100 recent room messages")

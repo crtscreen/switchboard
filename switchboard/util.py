@@ -9,7 +9,7 @@ def text(value, limit=500):
     value = value.strip()
     if not value or len(value) > limit:
         raise ValueError(f"use between 1 and {limit} chars")
-    if not all(char.isprintable() for char in value):
+    if not value.isprintable():
         raise ValueError("control char not allowed")
     return value
 

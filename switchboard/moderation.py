@@ -1,12 +1,7 @@
 from .util import name, text
 
 def install(chat):
-    def require_admin(peer):
-        if not chat.store.user(peer.name)["admin"]:
-            raise ValueError("Admin command.")
-
     def kick(peer, argument):
-        require_admin(peer)
         target = chat.peers.get(name(argument))
         if not target:
             raise ValueError("That user is offline.")
@@ -16,7 +11,6 @@ def install(chat):
         peer.send("User disconnected.")
 
     def ban(peer, argument):
-        require_admin(peer)
         username = name(argument)
         user = chat.store.user(username)
         if not user:
@@ -29,19 +23,16 @@ def install(chat):
         peer.send(f"{username} was banned.")
 
     def unban(peer, argument):
-        require_admin(peer)
         username = name(argument)
         chat.store.disable(username, False)
         peer.send(f"Unbanned {username}")
 
     def announce(peer, argument):
-        require_admin(peer)
         message = text(argument)
         for target in list(chat.peers.values()):
             target.send(f"[ANNOUNCEMENT by {peer.name}] {message}")
 
     def clearhistory(peer, argument):
-        require_admin(peer)
         words = argument.lower().split()
         if words not in (["confirm"], ["all", "confirm"]):
             raise ValueError(
@@ -55,12 +46,11 @@ def install(chat):
             if everywhere or target.room == peer.room:
                 target.send(notice)
 
-    chat.commands.update({
-        "kick": (kick, "/kick user - ADMIN ONLY: disconnect a user"),
-        "ban": (ban, "/ban user - ADMIN ONLY: disable a user's account"),
-        "unban": (unban, "/unban user - ADMIN ONLY: re-enable an account"),
-        "announce": (announce, "/announce text - ADMIN ONLY: send a message to every room"),
-        "clearhistory": (clearhistory, "/clearhistory [all] confirm - ADMIN ONLY: delete saved messages "
-                                       "(this room, or every room with 'all')"),
-    })
-    chat.admin_commands.update({"kick", "ban", "unban", "announce", "clearhistory"})
+    chat.register("kick", kick, "/kick user - ADMIN ONLY: disconnect a user", admin=True)
+    chat.register("ban", ban, "/ban user - ADMIN ONLY: ban a user from the server", admin=True)
+    chat.register("unban", unban, "/unban user - ADMIN ONLY: unban a user from the server", admin=True)
+    chat.register("announce", announce,
+                  "/announce text - ADMIN ONLY: send an announcement to every room", admin=True)
+    chat.register("clearhistory", clearhistory,
+                  "/clearhistory [all] confirm - ADMIN ONLY: delete saved messages "
+                  "(this room, or every room with 'all')", admin=True)

@@ -148,7 +148,7 @@ class Server(asyncssh.SSHServer):
                 valid_name(username)
             except ValueError:
                 return False
-            if len(self.chat.store.users()) >= MAX_ACCOUNTS:
+            if self.chat.store.user_count() >= MAX_ACCOUNTS:
                 return False
             self.registering = True
         elif user["disabled"] or user["admin"] or not user["password_hash"]:

@@ -1,26 +1,42 @@
+from collections.abc import Callable
+from dataclasses import dataclass
 import time
 from .limits import Bucket
 from .util import text
 from . import rooms, history, social, moderation
+
+
+@dataclass(frozen=True)
+class Command:
+    handler: Callable
+    description: str
+    admin: bool = False
+
 
 class Chat:
     def __init__(self, store):
         self.store = store
         self.peers = {}
         self.connections = set()
-        self.admin_commands = set()
-        self.commands = {
-            "help": (self.help, "/help - show commands"),
-            "clear": (self.clear, "/clear - clear your terminal"),
-            "who": (self.who, "/who - list connected members"),
-            "q": (self.quit, "/q - disconnect"),
-            "quit": (self.quit, "/quit - disconnect"),
-        }
+        self.commands = {}
+        self.register("help", self.help, "/help - show commands")
+        self.register("clear", self.clear, "/clear - clear your terminal")
+        self.register("who", self.who, "/who - list connected members")
+        self.register("q", self.quit, "/q - disconnect")
+        self.register("quit", self.quit, "/quit - disconnect")
 
         rooms.install(self)
         history.install(self)
         social.install(self)
         moderation.install(self)
+
+    def register(self, name, handler, description, admin=False):
+        self.commands[name] = Command(handler, description, admin)
+
+    @staticmethod
+    def require_admin(peer):
+        if not peer.is_admin:
+            raise ValueError("Admin command.")
 
     def connect(self, peer):
         user = self.store.user(peer.name)
@@ -33,13 +49,13 @@ class Chat:
         peer.bucket = Bucket()
         peer.last_active = time.monotonic()
         peer.authorized_key = self.store.credential(user)
+        peer.is_admin = bool(user["admin"])
         peer.room = "lobby"
         self.peers[peer.name] = peer
         peer.send("\x1b[1;36mSWITCHBOARD\x1b[0m")
         peer.send(f"Hello {peer.name}! You are currently in #lobby.")
-        peer.send(f"Topic: {self.store.room('lobby')['topic'] or '(not set)'}")
         peer.send("You're connected! Type /help for commands.")
-        history.show(self, peer)
+        rooms.show_room(self, peer)
         self.broadcast(peer.room, f"* {peer.name} joined.")
 
     def disconnect(self, peer):
@@ -64,6 +80,10 @@ class Chat:
             if not user or user["disabled"]:
                 peer.close("Account disabled.")
                 return
+            if self.store.credential(user) != peer.authorized_key:
+                peer.close("Account changed. Please reconnect.")
+                return
+            peer.is_admin = bool(user["admin"])
             if line.strip() == "/q":
                 self.quit(peer, "")
                 return
@@ -77,7 +97,9 @@ class Chat:
                 entry = self.commands.get(command.lower())
                 if not entry:
                     raise ValueError("Unknown command. Type /help.")
-                entry[0](peer, argument.strip())
+                if entry.admin:
+                    self.require_admin(peer)
+                entry.handler(peer, argument.strip())
             else:
                 self.say(peer, line)
         except ValueError as exc:
@@ -97,10 +119,9 @@ class Chat:
                 peer.close("You were disconnect for being AFK.")
 
     def help(self, peer, argument):
-        is_admin = bool(self.store.user(peer.name)["admin"])
-        for command, (_, description) in self.commands.items():
-            if is_admin or command not in self.admin_commands:
-                peer.send(description)
+        for entry in self.commands.values():
+            if peer.is_admin or not entry.admin:
+                peer.send(entry.description)
 
     def who(self, peer, argument):
         peer.send("Online: " + ", ".join(

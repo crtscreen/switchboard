@@ -1,5 +1,8 @@
 import sqlite3
 
+HISTORY_LIMIT = 1000
+ROOM_LIMIT = 32
+
 class Store:
     def __init__(self, path):
         self.db = sqlite3.connect(path, timeout=5)
@@ -61,6 +64,9 @@ class Store:
     def users(self):
         return self.db.execute("SELECT * FROM users ORDER BY name").fetchall()
 
+    def user_count(self):
+        return self.db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+
     def set_key(self, username, public_key):
         if not self.user(username):
             raise ValueError("unknown user.")
@@ -87,7 +93,7 @@ class Store:
     def create_room(self, room):
         if self.room(room):
             return
-        if len(self.rooms()) >= 32:
+        if self.room_count() >= ROOM_LIMIT:
             raise ValueError("This server already has 32 rooms.")
         with self.db:
             self.db.execute("INSERT INTO rooms(name) VALUES(?)", (room,))
@@ -98,15 +104,18 @@ class Store:
 
     def save_message(self, room, sender, body, action=False):
         with self.db:
-            self.db.execute(
+            cursor = self.db.execute(
                 "INSERT INTO messages(room,sender,body,action) VALUES(?,?,?,?)",
                 (room, sender, body, int(action)),
             )
             self.db.execute("""
-                DELETE FROM messages WHERE room=? AND id NOT IN
-                (SELECT id FROM messages WHERE room=? ORDER BY id DESC LIMIT 1000)
-            """, (room, room))
-        return self.history(room, 1)[0]
+                DELETE FROM messages WHERE room=? and id <=
+                (SELECT id FROM messages WHERE room=? ORDER BY id DESC
+                LIMIT 1 OFFSET ?)
+            """, (room, room, HISTORY_LIMIT))
+            record = self.db.execute(
+                "SELECT * FROM messages WHERE id=?", (cursor.lastrowid,)).fetchone()
+        return record
 
     def history(self, room, count=20):
         rows = self.db.execute(

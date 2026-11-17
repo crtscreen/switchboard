@@ -17,7 +17,6 @@ def install(chat):
     def action(peer, argument):
         chat.say(peer, text(argument), action=True)
 
-    chat.commands.update({
-        "msg": (private_message, "/msg user message - send a private message to another online user"),
-        "me": (action, "/me action - describe an action"),
-    })
+    chat.register("msg", private_message,
+                  "/msg user message - send a private message to another online user")
+    chat.register("me", action, "/me action - describe an action")
