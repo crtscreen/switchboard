@@ -10,7 +10,7 @@ def backup(source, destination):
         raise ValueError("Source has no host.key")
     os.umask(0o077)
     destination.mkdir(mode=0o700, parents=True, exist_ok=False)
-    original = sqlite3.connect((source / "chat.sqlitre3").as_uri() + "?mode=ro", uri=True)
+    original = sqlite3.connect((source / "chat.sqlite3").as_uri() + "?mode=ro", uri=True)
     snapshot = sqlite3.connect(destination / "chat.sqlite3")
     try:
         original.backup(snapshot)

@@ -35,7 +35,7 @@ class Chat:
         peer.authorized_key = self.store.credential(user)
         peer.room = "lobby"
         self.peers[peer.name] = peer
-        peer.send("\x1b[1;36mSWITCHBOARD\x1b")
+        peer.send("\x1b[1;36mSWITCHBOARD\x1b[0m")
         peer.send(f"Hello {peer.name}! You are currently in #lobby.")
         peer.send(f"Topic: {self.store.room('lobby')['topic'] or '(not set)'}")
         peer.send("You're connected! Type /help for commands.")

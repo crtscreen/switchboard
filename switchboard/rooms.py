@@ -27,7 +27,7 @@ def install(chat):
             chat.store.set_topic(peer.room, text(argument, 160))
             chat.broadcast(peer.room, f"* Topic: {argument}")
         else:
-            peer.send(f"Topic: {chat.store.room(peer.room)['topic'] or not '(not set)'}")
+            peer.send(f"Topic: {chat.store.room(peer.room)['topic'] or '(not set)'}")
 
     chat.commands.update({
         "rooms": (rooms, "/rooms - list public rooms"),
