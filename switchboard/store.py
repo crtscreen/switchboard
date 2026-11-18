@@ -1,4 +1,5 @@
 import sqlite3
+from .util import text
 
 HISTORY_LIMIT = 1000
 ROOM_LIMIT = 32
@@ -8,6 +9,7 @@ class Store:
     def __init__(self, path):
         self.db = sqlite3.connect(path, timeout=5)
         self.db.row_factory = sqlite3.Row
+        self.db.create_function("casefold", 1, str.casefold, deterministic=True)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS messages (
@@ -135,6 +137,16 @@ class Store:
             "SELECT * FROM messages WHERE room=? ORDER BY id DESC LIMIT ?",
             (room, count),
         ).fetchall()
+        return list(reversed(rows))
+
+    def search(self, room, query, count=20):
+        query = text(query, 200).casefold()
+        if not 1 <= count <= 100:
+            raise ValueError("Choose a search count from 1 to 100.")
+        rows = self.db.execute("""
+            SELECT * FROM messages WHERE room=? AND instr(casefold(body), ?) > 0
+            ORDER BY id DESC LIMIT ?
+        """, (room, query, count)).fetchall()
         return list(reversed(rows))
 
     def clear_history(self, room=None):
