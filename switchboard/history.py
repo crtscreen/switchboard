@@ -1,3 +1,6 @@
+from . import mentions
+
+
 def render(message):
     timestamp = message["created"]
     sender = message["sender"]
@@ -8,7 +11,7 @@ def render(message):
 def show(chat, peer, count=20):
     peer.send(f"--- #{peer.room}: recent history ---")
     for message in chat.store.history(peer.room, count):
-        peer.send(render(message))
+        peer.send(mentions.render(peer, render(message)))
     peer.send("--- live chat ---")
 
 def install(chat):
@@ -21,4 +24,4 @@ def install(chat):
             raise ValueError("Choose a history count from 1 to 100.")
         show(chat, peer, count)
 
-    chat.commands["history"] = (history, "/history [1-100] - read 1-100 recent room messages")
+    chat.register("history", history, "/history [1-100] - read 1-100 recent room messages")

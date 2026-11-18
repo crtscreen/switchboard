@@ -1,3 +1,4 @@
+from . import mentions
 from .util import name, text
 
 def install(chat):
@@ -10,9 +11,9 @@ def install(chat):
         target = chat.peers.get(recipient)
         if target is None:
             raise ValueError("That user is offline, so your message wasn't delivered.")
-        target.send(f"[DM from {peer.name}] {body}")
+        target.send(mentions.render(target, f"[DM from {peer.name}] {body}", peer.name, live=True))
         if target is not peer:
-            peer.send(f"[DM to {recipient}] {body}")
+            peer.send(mentions.render(peer, f"[DM to {recipient}] {body}"))
 
     def action(peer, argument):
         chat.say(peer, text(argument), action=True)

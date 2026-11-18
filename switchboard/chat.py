@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import time
 from .limits import Bucket
 from .util import text
-from . import rooms, history, social, moderation
+from . import rooms, history, social, moderation, mentions
 
 
 @dataclass(frozen=True)
@@ -29,6 +29,7 @@ class Chat:
         history.install(self)
         social.install(self)
         moderation.install(self)
+        mentions.install(self)
 
     def register(self, name, handler, description, admin=False):
         self.commands[name] = Command(handler, description, admin)
@@ -50,6 +51,7 @@ class Chat:
         peer.last_active = time.monotonic()
         peer.authorized_key = self.store.credential(user)
         peer.is_admin = bool(user["admin"])
+        peer.mention_mode = user["mention_mode"]
         peer.room = "lobby"
         self.peers[peer.name] = peer
         peer.send("\x1b[1;36mSWITCHBOARD\x1b[0m")
@@ -70,7 +72,12 @@ class Chat:
 
     def say(self, peer, message, action=False):
         record = self.store.save_message(peer.room, peer.name, message, action)
-        self.broadcast(peer.room, history.render(record))
+        rendered = history.render(record)
+        mentioned = mentions.usernames(message)
+        for target in list(self.peers.values()):
+            if target.room == peer.room:
+                target.send(mentions.render(target, rendered, peer.name, live=True)
+                            if target.name in mentioned else rendered)
 
     def handle(self, peer, line):
         if not line.strip() or self.peers.get(peer.name) is not peer:

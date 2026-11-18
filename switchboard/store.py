@@ -2,6 +2,7 @@ import sqlite3
 
 HISTORY_LIMIT = 1000
 ROOM_LIMIT = 32
+MENTION_MODES = ("on", "off", "bell")
 
 class Store:
     def __init__(self, path):
@@ -36,6 +37,9 @@ class Store:
         if "password_hash" not in columns:
             with self.db:
                 self.db.execute("ALTER TABLE users ADD COLUMN password_hash TEXT")
+        if "mention_mode" not in columns:
+            with self.db:
+                self.db.execute("ALTER TABLE users ADD COLUMN mention_mode TEXT NOT NULL DEFAULT 'on'")
 
     def user(self, username):
         return self.db.execute("SELECT * FROM users WHERE name=?", (username,)).fetchone()
@@ -66,6 +70,15 @@ class Store:
 
     def user_count(self):
         return self.db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+
+    def set_mention_mode(self, username, mode):
+        if mode not in MENTION_MODES:
+            raise ValueError("Choose on, off, or bell.")
+        with self.db:
+            cursor = self.db.execute("UPDATE users SET mention_mode=? WHERE name=?",
+                                     (mode, username))
+            if cursor.rowcount != 1:
+                raise ValueError("Unknown user.")
 
     def set_key(self, username, public_key):
         if not self.user(username):
