@@ -52,6 +52,7 @@ class Chat:
         peer.authorized_key = self.store.credential(user)
         peer.is_admin = bool(user["admin"])
         peer.mention_mode = user["mention_mode"]
+        peer.away = ""
         peer.room = "lobby"
         self.peers[peer.name] = peer
         peer.send("\x1b[1;36mSWITCHBOARD\x1b[0m")
@@ -123,7 +124,7 @@ class Chat:
             if not user or user["disabled"] or self.store.credential(user) != peer.authorized_key:
                 peer.close("Account changed. Please reconnect.")
             elif now - peer.last_active >= 3600:
-                peer.close("You were disconnect for being AFK.")
+                peer.close("Disconnected after one hour of inactivity.")
 
     def help(self, peer, argument):
         for entry in self.commands.values():
@@ -131,9 +132,13 @@ class Chat:
                 peer.send(entry.description)
 
     def who(self, peer, argument):
-        peer.send("Online: " + ", ".join(
-            f"{p.name}@{p.room}" for p in sorted(self.peers.values(), key=lambda p: p.name)
-        ))
+        now = time.monotonic()
+        members = []
+        for member in sorted(self.peers.values(), key=lambda member: member.name):
+            idle = max(0, int((now - member.last_active) // 60))
+            status = f"away: {member.away}; " if member.away else ""
+            members.append(f"{member.name}@{member.room} ({status}idle: {idle}m)")
+        peer.send("Online: " + ", ".join(members))
 
     def quit(self, peer, argument):
         peer.close("bye!")
