@@ -67,3 +67,7 @@ Then, after you choose your username, just sign in with:
 ```shell
 ssh -p 2222 -l USERNAME 172.204.144.111
 ```
+
+### AI Usage
+
+The tests were written with help from AI.
