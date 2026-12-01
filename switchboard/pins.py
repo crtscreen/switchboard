@@ -20,7 +20,8 @@ def install(chat):
             peer.send("No pinned messages in this room.")
         for record in records:
             peer.send(mentions.render(peer, history.render(record)))
-            peer.send(f"    pinned by {record['pinned_by']} at {record['pinned_at']} UTC")
+            pinned_at = record["pinned_at"].split(" $H:", 1)[0]
+            peer.send(f"    pinned by {record['pinned_by']} at {pinned_at} UTC")
         peer.send("--- end pins ---")
 
     def pin(peer, argument):

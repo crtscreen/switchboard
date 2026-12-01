@@ -1,4 +1,5 @@
 """Real SSH handshakes on ephemeral loopback ports, using temporary keys."""
+import re
 import asyncio
 import unittest
 import asyncssh
@@ -87,3 +88,25 @@ class SSHTests(unittest.IsolatedAsyncioTestCase):
         bob.close()
         await bob.wait_closed()
         await self.read_until(a, "bob left")
+
+    async def test_pin_from_transcript(self):
+        conn = await self.connect()
+        proc = await conn.create_process(term_type="xterm")
+        await self.read_until(proc, "--- live chat ---")
+        proc.stdin.write("keep this\n")
+        output = await self.read_until(proc, "alice: keep this")
+        match = re.search(r"\[#(\d+)\] alice: keep this", output)
+        self.assertIsNotNone(match)
+        message_id = match.group(1)
+
+        proc.stdin.write(f"/pin #{message_id}\n")
+        await self.read_until(proc, f"pinned message [{message_id}]")
+        proc.stdin.write("/pins\n")
+        output = await self.read_until(proc, "--- end pins ---")
+        self.assertIn(f"[#{message_id}] alice: keep this", output)
+        self.assertRegex(output, r"pinned by alice at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC")
+
+        proc.stdin.write(f"/unpin #{message_id}\n")
+        await self.read_until(proc, f"unpinned message [{message_id}]")
+        proc.stdin.write("/pins\n")
+        await self.read_until(proc, "No pinned messages in this room.")

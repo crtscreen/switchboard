@@ -9,7 +9,7 @@ def render(message):
     sender = message["sender"]
     body = message["body"]
     content = f"* {sender} {body}" if message["action"] else f"{sender}: {body}"
-    return f"[{timestamp} UTC] {content}"
+    return f"[{timestamp} UTC] [#{message['id']}] {content}"
 
 def show(chat, peer, count=20):
     peer.send(f"--- #{peer.room}: recent history ---")

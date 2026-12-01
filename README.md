@@ -35,6 +35,7 @@ Below are the commands available to every user:
 | `/msg [user] [text]` | Send a DM to another online user |
 | `/me [action]` | Post an action, e.g. "/me waves" |
 | `/clear` | Clear the terminal |
+| `/pins` | Read the current room's pinned messages |
 | `/q` | Disconnect |
 
 And these commands are only available to admins:
@@ -46,8 +47,10 @@ And these commands are only available to admins:
 | `/ban [user]` | **ADMIN:** Ban another user |
 | `/unban [user]` | **ADMIN:** Unban another user |
 | `/announce [text]` | **ADMIN:** Send a notice to every room |
-| `/clearhistory confirm` | **ADMIN:** Permanently delete messages in the current room. |
-| `/clearhistory [all] confirm` | **ADMIN:** Permanently delete messages from *all* rooms. |
+| `/clearhistory confirm` | **ADMIN:** Permanently delete messages in the current room |
+| `/clearhistory [all] confirm` | **ADMIN:** Permanently delete messages from *all* rooms |
+| `/pin [message id]` | **ADMIN:** Pin a message |
+| `/unpin [message id]` | **ADMIN:** Unpin a message |
 
 ## Account creation
 

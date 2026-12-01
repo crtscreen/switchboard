@@ -30,7 +30,7 @@ class Store:
                 action INTEGER NOT NULL DEFAULT 0,
                 created TEXT NOT NULL,
                 pinned_by TEXT NOT NULL,
-                pinned_AT TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d $H:%M:%S', 'now')),
+                pinned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 PRIMARY KEY (room, message_id)
             );
             CREATE TABLE IF NOT EXISTS rooms (
@@ -171,7 +171,7 @@ class Store:
     def pins(self, room):
         return self.db.execute("""
             SELECT message_id AS id, * FROM pinned_messages WHERE room=?
-            ORDER BY pinned_at, message_at
+            ORDER BY pinned_at, message_id
         """, (room,)).fetchall()
 
     def pin_message(self, room, message_id, pinned_by):
@@ -187,8 +187,8 @@ class Store:
                 raise ValueError(f"This room already has {PIN_LIMIT} pinned messages.")
             self.db.execute("""
                 INSERT INTO pinned_messages
-                    (room, message_id, sender, body, action, created, pinned_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                    (room, message_id, sender, body, action, created, pinned_by, pinned_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             """, (room, message_id, record["sender"], record["body"],
                   record["action"], record["created"], pinned_by))
 
