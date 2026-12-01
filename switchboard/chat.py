@@ -44,13 +44,14 @@ class Chat:
         user = self.store.user(peer.name)
         if not user or user["disabled"]:
             raise ValueError("account unavailable.")
+        if self.store.credential(user) != peer.authorized_key:
+            raise ValueError("account changed. please reconnect.")
         if peer.name in self.peers:
             raise ValueError("this account is already connected!")
         if len(self.peers) >= 64:
             raise ValueError("The server is full, sorry! Try again later.")
         peer.bucket = Bucket()
         peer.last_active = time.monotonic()
-        peer.authorized_key = self.store.credential(user)
         peer.is_admin = bool(user["admin"])
         peer.mention_mode = user["mention_mode"]
         peer.away = ""

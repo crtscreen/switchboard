@@ -20,12 +20,12 @@ class StoreTests(unittest.TestCase):
         self.store.disable("alice", False)
         self.assertFalse(self.store.user("alice")["disabled"])
 
-        def test_create_room_respects_limit(self):
-            for index in range(ROOM_LIMIT - 1):
-                self.store.create_room(f"room{index}")
+    def test_create_room_respects_limit(self):
+        for index in range(ROOM_LIMIT - 1):
+            self.store.create_room(f"room{index}")
 
-            self.assertIsNotNone(self.store.room("room0"))
-            self.store.create_room("room0")
-            self.assertEqual(self.store.room_count(), ROOM_LIMIT)
-            with self.assertRaisesRegex(ValueError, "already has"):
-                self.store.create_room("overflow")
+        self.assertIsNotNone(self.store.room("room0"))
+        self.store.create_room("room0")
+        self.assertEqual(self.store.room_count(), ROOM_LIMIT)
+        with self.assertRaisesRegex(ValueError, "already has"):
+            self.store.create_room("overflow")

@@ -110,3 +110,44 @@ class SSHTests(unittest.IsolatedAsyncioTestCase):
         await self.read_until(proc, f"unpinned message [{message_id}]")
         proc.stdin.write("/pins\n")
         await self.read_until(proc, "No pinned messages in this room.")
+
+    async def test_choose_signup_name_and_log_in(self):
+        password = "river-password"
+        replies = iter([
+            ["Bad Name"], ["alice"], ["river"],
+            [password, "different-password"], [password, password],
+        ])
+        challenges = []
+
+        class SignupClient(asyncssh.SSHClient):
+            def kbdint_auth_requested(self):
+                return ""
+
+            def kbdint_challenge_received(self, name, instructions, lang, prompts):
+                challenges.append((instructions, [echo for _, echo in prompts]))
+                return next(replies)
+
+        options = dict(
+            client_keys=None, agent_path=None,
+            known_hosts=([self.host_key.convert_to_public()], [], []),
+        )
+        async with asyncssh.connect(
+            "127.0.0.1", self.port, username="_signup",
+            client_factory=SignupClient, **options,
+        ) as conn:
+            proc = await conn.create_process(term_type="xterm")
+            await self.read_until(proc, "Hello river!")
+
+        self.assertEqual([echoes for _, echoes in challenges],
+                         [[True], [True], [True], [False, False], [False, False]])
+        self.assertIn("Invalid username.", challenges[1][0])
+        self.assertIn("That username is taken.", challenges[2][0])
+        self.assertIn("The passwords did not match.", challenges[4][0])
+        self.assertIsNone(self.store.user("_signup"))
+        self.assertTrue(self.store.user("alice")["admin"])
+
+        async with asyncssh.connect(
+            "127.0.0.1", self.port, username="river", password=password, **options,
+        ) as conn:
+            proc = await conn.create_process(term_type="xterm")
+            await self.read_until(proc, "Hello river!")

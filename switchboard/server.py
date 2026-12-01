@@ -13,10 +13,11 @@ MAX_ACCOUNTS = 500
 log = logging.getLogger(__name__)
 
 class Session(asyncssh.SSHServerSession):
-    def __init__(self, chat):
+    def __init__(self, chat, name, authorized_key):
         self.chat = chat
         self.channel = None
-        self.name = ""
+        self.name = name
+        self.authorized_key = authorized_key
         self.pty = False
         self.active = False
         self.buffer = ""
@@ -24,7 +25,6 @@ class Session(asyncssh.SSHServerSession):
     def connection_made(self, channel):
         self.channel = channel
         channel.set_write_buffer_limits(high=65536, low=16384)
-        self.name = channel.get_extra_info("username")
 
     def pty_requested(self, term_type, term_size, term_modes):
         self.pty = term_type in {
@@ -97,6 +97,8 @@ class Server(asyncssh.SSHServer):
         self.connection = None
         self.source = None
         self.registering = False
+        self.signup_name = None
+        self.authorized_name = None
         self.session_used = False
         self.authorized_key = None
 
@@ -113,6 +115,13 @@ class Server(asyncssh.SSHServer):
         self.chat.connections.discard(self.connection)
 
     def begin_auth(self, username):
+        self.authorized_name = None
+        self.authorized_key = None
+        return True
+
+    def remember_account(self, user):
+        self.authorized_name = user["name"]
+        self.authorized_key = self.chat.store.credential(user)
         return True
 
     def public_key_auth_supported(self):
@@ -124,75 +133,116 @@ class Server(asyncssh.SSHServer):
         valid = bool(user and user["public_key"] and not user["disabled"] and
                      key == asyncssh.import_public_key(user["public_key"]))
         if valid:
-            self.authorized_key = self.chat.store.credential(user)
-        return valid
+            return self.remember_account(user)
+        return False
 
     def kbdint_auth_supported(self):
         return True
 
-    def password_challenge(self, username, note=""):
-        if self.registering:
-            instructions = (note + " " if note else "") + (
-                f"Creating account '{username}'. Choose a password that's 8-128 characters.")
-            return ("Create account", instructions, "",
-                    [("New password: ", False), ("Repeat password: ", False)])
-        return ("", note, "", [("Password: ", False)])
+    def username_challenge(self, note=""):
+        self.signup_name = None
+        rules = (
+            "Use 2-20 lowercase ASCII letters, digits, underscores or hyphens. "
+            "Start with a letter."
+        )
+        return ("Create account", f"{note} {rules}".strip(), "",
+                [("Choose a username: ", True)])
+
+    def password_challenge(self, username=None, note=""):
+        if username is None:
+            return ("", "", "", [("Password: ", False)])
+        instructions = (
+            f"{note} Creating account '{username}'. "
+            "Choose a password that's 8-128 characters."
+        ).strip()
+        return ("Create account", instructions, "",
+                [("New password: ", False), ("Repeat password: ", False)])
 
     def get_kbdint_challenge(self, username, lang, submethods):
         self.registering = False
+        self.signup_name = None
         if self.failures.blocked(self.source):
             return False
-        user = self.chat.store.user(username)
+
+        store = self.chat.store
+        user = store.user(username)
         if user is None:
-            try:
-                valid_name(username)
-            except ValueError:
-                return False
-            if self.chat.store.user_count() >= MAX_ACCOUNTS:
+            if store.user_count() >= MAX_ACCOUNTS:
                 return False
             self.registering = True
-        elif user["disabled"] or user["admin"] or not user["password_hash"]:
+            return self.username_challenge()
+        if user["disabled"] or user["admin"] or not user["password_hash"]:
             return False
-        return self.password_challenge(username)
+        return self.password_challenge()
+
+    async def signup_response(self, responses):
+        store = self.chat.store
+        username = self.signup_name
+        if username is None:
+            if len(responses) != 1:
+                return False
+            try:
+                username = valid_name(responses[0])
+            except ValueError:
+                self.failures.add(self.source)
+                return self.username_challenge("Invalid username.")
+            if store.user(username):
+                self.failures.add(self.source)
+                return self.username_challenge("That username is taken.")
+            self.signup_name = username
+            return self.password_challenge(username)
+
+        if len(responses) != 2:
+            return False
+        first, second = responses
+        try:
+            if first != second:
+                raise ValueError("The passwords did not match.")
+            valid_password(first)
+        except ValueError as exc:
+            self.failures.add(self.source)
+            return self.password_challenge(username, f"{exc} Try again.")
+
+        stored = await asyncio.to_thread(hash_password, first)
+        if store.user_count() >= MAX_ACCOUNTS:
+            return False
+        try:
+            store.add_user(username, "", password_hash=stored)
+        except sqlite3.IntegrityError:
+            self.failures.add(self.source)
+            return self.username_challenge("That username is taken.")
+
+        self.failures.add(self.source)
+        self.registering = False
+        return self.remember_account(store.user(username))
 
     async def validate_kbdint_response(self, username, responses):
-        if self.failures.blocked(self.source) or len(responses) != (2 if self.registering else 1):
+        if self.failures.blocked(self.source):
             return False
-        store = self.chat.store
         if self.registering:
-            try:
-                if responses[0] != responses[1]:
-                    raise ValueError("The passwords did not match.")
-                valid_password(responses[0])
-            except ValueError as exc:
-                self.failures.add(self.source)
-                return self.password_challenge(username, f"{exc} Try again.")
-            stored = await asyncio.to_thread(hash_password, responses[0])
-            try:
-                store.add_user(username, "", password_hash=stored)
-            except sqlite3.IntegrityError:
-                return False
-            self.failures.add(self.source)
-            self.registering = False
-            self.authorized_key = store.credential(store.user(username))
-            return True
-        user = store.user(username)
+            return await self.signup_response(responses)
+        if len(responses) != 1:
+            return False
+
+        user = self.chat.store.user(username)
         valid = bool(user and not user["disabled"] and not user["admin"] and
+                     user["password_hash"] and
                      await asyncio.to_thread(verify_password, responses[0],
                                              user["password_hash"]))
         if not valid:
             self.failures.add(self.source)
             return False
-        self.authorized_key = store.credential(user)
-        return True
+        return self.remember_account(user)
 
     def session_requested(self):
-        user = self.chat.store.user(self.connection.get_extra_info("username"))
-        if (self.session_used or not user or user["disabled"] or
+        if self.session_used or self.authorized_name is None:
+            return False
+        user = self.chat.store.user(self.authorized_name)
+        if (not user or user["disabled"] or
                 self.chat.store.credential(user) != self.authorized_key):
             return False
         self.session_used = True
-        return Session(self.chat)
+        return Session(self.chat, self.authorized_name, self.authorized_key)
 
 async def listen(chat, host, port, host_key, failures=None):
     failures = failures or Failures()
