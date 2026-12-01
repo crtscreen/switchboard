@@ -8,6 +8,22 @@ To connect:
 ssh 172.204.144.111 -p 2222
 ```
 
+## Account creation
+
+Usernames have to be between 2 - 20 lowercase ASCII letters/digits/underscores/hyphens, and begin with a letter. You cannot change your username.
+
+If you're signing up for the first time:
+
+```shell
+ssh -p 2222 -l _signup 172.204.144.111
+```
+
+Then, after you choose your username, just sign in with:
+
+```shell
+ssh -p 2222 -l USERNAME 172.204.144.111
+```
+
 ## Features
 
 The interface is super basic, there's no sections for different commands, settings or whatever, it's all just done from one line and everything is displayed as a scrolling transcript.
@@ -51,22 +67,6 @@ And these commands are only available to admins:
 | `/clearhistory [all] confirm` | **ADMIN:** Permanently delete messages from *all* rooms |
 | `/pin [message id]` | **ADMIN:** Pin a message |
 | `/unpin [message id]` | **ADMIN:** Unpin a message |
-
-## Account creation
-
-Usernames have to be between 2 - 20 lowercase ASCII letters/digits/underscores/hyphens, and begin with a letter. You cannot change your username.
-
-If you're signing up for the first time:
-
-```shell
-ssh -p 2222 -l _signup 172.204.144.111
-```
-
-Then, after you choose your username, just sign in with:
-
-```shell
-ssh -p 2222 -l USERNAME 172.204.144.111
-```
 
 ### AI Usage
 
