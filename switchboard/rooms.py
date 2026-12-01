@@ -5,6 +5,9 @@ from .history import show
 
 def show_room(chat, peer):
     peer.send(f"Topic: {chat.store.room(peer.room)['topic'] or '(not set)'}")
+    count = chat.store.pin_count(peer.room)
+    if count:
+        peer.send(f"Pinned messages: {count}. Type /pins to read them.")
     show(chat, peer)
 
 

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import time
 from .limits import Bucket
 from .util import text
-from . import rooms, history, social, moderation, mentions
+from . import rooms, history, social, moderation, mentions, pins
 
 
 @dataclass(frozen=True)
@@ -30,6 +30,7 @@ class Chat:
         social.install(self)
         moderation.install(self)
         mentions.install(self)
+        pins.install(self)
 
     def register(self, name, handler, description, admin=False):
         self.commands[name] = Command(handler, description, admin)

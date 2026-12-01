@@ -4,6 +4,7 @@ from .util import text
 HISTORY_LIMIT = 1000
 ROOM_LIMIT = 32
 MENTION_MODES = ("on", "off", "bell")
+PIN_LIMIT = 10
 
 class Store:
     def __init__(self, path):
@@ -21,6 +22,17 @@ class Store:
                 created TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S', 'now'))
             );
             CREATE INDEX IF NOT EXISTS messages_room_id ON messages(room,id);
+            CREATE TABLE IF NOT EXISTS pinned_messages (
+                room TEXT NOT NULL,
+                message_id INTEGER NOT NULL,
+                sender TEXT NOT NULL,
+                body TEXT NOT NULL,
+                action INTEGER NOT NULL DEFAULT 0,
+                created TEXT NOT NULL,
+                pinned_by TEXT NOT NULL,
+                pinned_AT TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d $H:%M:%S', 'now')),
+                PRIMARY KEY (room, message_id)
+            );
             CREATE TABLE IF NOT EXISTS rooms (
                 name TEXT PRIMARY KEY,
                 topic TEXT NOT NULL DEFAULT ''
@@ -105,6 +117,9 @@ class Store:
     def room(self, room):
         return self.db.execute("SELECT * FROM rooms WHERE name=?", (room,)).fetchone()
 
+    def room_count(self):
+        return self.db.execute("SELECT COUNT(*) FROM rooms").fetchone()[0]
+    
     def create_room(self, room):
         if self.room(room):
             return
@@ -149,10 +164,47 @@ class Store:
         """, (room, query, count)).fetchall()
         return list(reversed(rows))
 
+    def pin_count(self, room):
+        return self.db.execute("SELECT COUNT(*) FROM pinned_messages WHERE room=?",
+                               (room,)).fetchone()[0]
+
+    def pins(self, room):
+        return self.db.execute("""
+            SELECT message_id AS id, * FROM pinned_messages WHERE room=?
+            ORDER BY pinned_at, message_at
+        """, (room,)).fetchall()
+
+    def pin_message(self, room, message_id, pinned_by):
+        with self.db:
+            if self.db.execute("SELECT 1 FROM pinned_messages WHERE room=? AND message_id=?",
+                               (room, message_id)).fetchone():
+                raise ValueError("That message is already pinned.")
+            record = self.db.execute("SELECT * FROM messages WHERE room=? AND id=?",
+                                     (room, message_id)).fetchone()
+            if record is None:
+                raise ValueError("No messages with that ID in this room.")
+            if self.pin_count(room) >= PIN_LIMIT:
+                raise ValueError(f"This room already has {PIN_LIMIT} pinned messages.")
+            self.db.execute("""
+                INSERT INTO pinned_messages
+                    (room, message_id, sender, body, action, created, pinned_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (room, message_id, record["sender"], record["body"],
+                  record["action"], record["created"], pinned_by))
+
+    def unpin_message(self, room, message_id):
+        with self.db:
+            cursor = self.db.execute("DELETE FROM pinned_messages WHERE room=? AND message_id=?",
+                                     (room, message_id))
+            if cursor.rowcount != 1:
+                raise ValueError("No pinned messages with that ID in this room.")
+
     def clear_history(self, room=None):
         with self.db:
             if room is None:
                 cursor = self.db.execute("DELETE FROM messages")
+                self.db.execute("DELETE FROM pinned_messages")
             else:
                 cursor = self.db.execute("DELETE FROM messages WHERE room=?", (room,))
+                self.db.execute("DELETE FROM pinned_messages WHERE room=?", (room,))
         return cursor.rowcount

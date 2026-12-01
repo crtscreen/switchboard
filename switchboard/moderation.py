@@ -41,7 +41,8 @@ def install(chat):
         everywhere = words[0] == "all"
         deleted = chat.store.clear_history(None if everywhere else peer.room)
         scope = "all rooms" if everywhere else f"#{peer.room}"
-        notice = f"* {peer.name} cleared the message history of {scope} ({deleted} deleted)."
+        notice = (f"* {peer.name} cleared the message history of {scope} ({deleted} deleted)."
+                  "Pins were also cleared.")
         for target in list(chat.peers.values()):
             if everywhere or target.room == peer.room:
                 target.send(notice)
